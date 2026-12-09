@@ -10,4 +10,5 @@ A short browser horror game in six chapters, after the story *By Weight*. One fi
 6. **By Weight**: The crates, the sum, and the north road.
 
 Controls: WASD/arrows to move, E to act, SPACE to continue. Each chapter shows its own keys.
+Smoke test: `node tests/smoke.js` (needs Playwright).
 Chapters you reach are unlocked on the title screen (press their number). `#ch2`…`#ch6` in the URL jumps straight to one.
