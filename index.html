@@ -803,7 +803,7 @@ let titleOpen=false;
 function showTitle(){
   const list=CHAPTERS.map(([n,t],i)=> i<unlocked? `<span style="opacity:.9">${i+1} · ${n} — ${t}</span>` : `<span style="opacity:.25">${i+1} · ${n} — · · ·</span>`).join('<br>');
   showCard(`<h1>BY WEIGHT</h1><p>A place is the history of each event that has occurred there.</p>
-  <p class="hint" style="line-height:1.9">${list}<br><br>SPACE to begin${unlocked>1?' · or press a chapter number':''}</p>`, startChapter);
+  <p class="hint" style="line-height:1.9">${list}<br><br>SPACE to begin${unlocked>1?' · or press a chapter number':''}<br>M mutes · best with sound, in the dark</p>`, startChapter);
   titleOpen=true;
 }
 addEventListener('keydown', e=>{ if(!titleOpen||!cardOpen) return; const n=+e.key; if(n>=1&&n<=unlocked){ e.stopImmediatePropagation(); titleOpen=false; card.classList.add('hidden'); cardOpen=false; cardNext=null; audio(); CHAPTERS[n-1][2]===startChapter? startChapter(): window[['','startCh2','startCh3','startCh4','startCh5','startCh6'][n-1]](); } }, true);
@@ -813,6 +813,11 @@ let seaStarted=false;
 function sea(){ if(!AC||seaStarted) return; seaStarted=true; const gn=AC.createGain(); gn.gain.value=.035; gn.connect(AC.destination);
   for (const f of [43.6,55.1]){ const o=AC.createOscillator(); o.type='sine'; o.frequency.value=f; const lf=AC.createOscillator(), lg=AC.createGain(); lf.frequency.value=.07+f/2000; lg.gain.value=.03; lf.connect(lg).connect(gn.gain); o.connect(gn); o.start(); lf.start(); } }
 addEventListener('keydown', ()=>{ if(AC) sea(); });
+// M mutes everything (the sound is all made live, so suspending the context silences it)
+let muted=false;
+addEventListener('keydown', e=>{ if(e.key.toLowerCase()!=='m'||!AC) return; muted=!muted; muted? AC.suspend(): AC.resume();
+  const n=document.createElement('div'); n.textContent=muted?'sound off':'sound on'; n.style.cssText='position:absolute;top:12px;right:16px;font-size:13px;opacity:.7;transition:opacity 1.5s';
+  document.getElementById('wrap').appendChild(n); setTimeout(()=>n.style.opacity=0,800); setTimeout(()=>n.remove(),2500); });
 if (!location.hash) showTitle();
 requestAnimationFrame(loop);
 if (location.hash && !/^#ch[2-6]$/.test(location.hash)) showTitle();
