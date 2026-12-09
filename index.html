@@ -113,6 +113,7 @@ function onPress(k){
   audio();
   if (cardOpen){ if (k===' '||k==='enter'||k==='e') hideCard(); return; }
   if (mode==='ch3'){ ch3.press(k); return; }
+  if (mode==='ch4'){ ch4.press(k); return; }
   if (k==='e') act();
   if (k===' ') fire();
   if (k==='r') reload();
@@ -407,7 +408,7 @@ const ch3 = {
     ["you","“Anything that can kill a man faster than a typical bolt?”"],
     ["holk","“Not that I'm aware.”"],
   ],
-  reset(){ this.i=0; this.t=0; this.drink=0; this.phase='talk'; this.q={x:W/2-40,y:200,vx:0,vy:0}; this.ink=0; this.sway=0; this.end=0; this.stool=1; this.say(); },
+  reset(){ this.fin=false; this.i=0; this.t=0; this.drink=0; this.phase='talk'; this.q={x:W/2-40,y:200,vx:0,vy:0}; this.ink=0; this.sway=0; this.end=0; this.stool=1; this.say(); },
   say(){ const [who,l]=this.script[this.i]; say(l, 99); blip(who==='holk'?140:who==='jim'?220:180,.08,'triangle',.06); },
   press(k){
     if (cardOpen){ if (k===' '||k==='enter'||k==='e') hideCard(); return; }
@@ -442,7 +443,7 @@ const ch3 = {
       if (this.t>12){ this.end=Math.min(1,this.end+dt*.6); }
       if (this.t>12 && this.t-dt<=12){ say("You rise to do something about it. The floor of the Sinking Horse comes up to meet you, as it does most Tuesdays.",6); groan(.3,1.5); }
       if (this.t>16 && !this.fin){ this.fin=true; textEl.style.opacity=0;
-        showCard(`<h1>· · ·</h1><p>Every creature that is born fears the dark, and with reason. But the black a man ought to fear is not kept in cellars. When the war ended we were told to set the black down and walk back into the daylight, as if peace were a morning.</p><p class="hint">End of Chapter III — The Sinking Horse.<br>Chapter IV, <em>The Light</em>, is under construction.<br><br>[SPACE to begin again]</p>`, ()=>location.reload()); }
+        showCard(`<h1>· · ·</h1><p>Every creature that is born fears the dark, and with reason. But the black a man ought to fear is not kept in cellars. When the war ended we were told to set the black down and walk back into the daylight, as if peace were a morning.</p><p class="hint">End of Chapter III — The Sinking Horse.<br><br>[SPACE to continue]</p>`, startCh4); }
     }
     hudEl.textContent = this.phase==='sign' ? `Signature: ${Math.round(this.ink*100)}%   ·   Ale: ${'▮'.repeat(Math.round(this.drink*4))}` : (this.phase==='talk'?'SPACE to go on · F to drink':'');
   },
@@ -489,8 +490,102 @@ const ch3 = {
 function startCh3(){ mode='ch3'; rainVol=.05; ch3.reset(); }
 if (location.hash==='#ch3') setTimeout(()=>{ hideCard(); startCh3(); },0);
 
+
+// ---------------------------------------------------------------
+// CHAPTER IV — The Light. Yarley Withers, on his belly in the lamp room,
+// the rifle that the treaty was written to bury.
+// ---------------------------------------------------------------
+const ch4 = {
+  reset(){ this.t=0; this.aim={x:W/2+60,y:H/2+40,vx:0,vy:0}; this.breath=1; this.holding=false; this.phase='write';
+    this.memI=0; this.lowered=0; this.shot=false; this.fin=false; this.nudged=false; this.hit=false; this.flash=0; this.squeeze=0;
+    say("“I feel myself drowning in it.” Yarley makes the last few strokes and lays down his pen. [SPACE]",99); },
+  mem: ["The last time the Silver Fortune was in, it had been bees.",
+        "“You are afraid of wasps. I have watched you leave a room.”",
+        "“A bee's a different animal. A bee's got a living to make.”",
+        "“What'll you do, when you're shut of that lamp?”",
+        "It had been a long time since anyone in Chestmont asked Yarley Withers a question of that kind."],
+  press(k){
+    if (cardOpen){ if (k===' '||k==='enter'||k==='e') hideCard(); return; }
+    if (this.phase==='write' && k===' '){ this.phase='scope'; this.t=0;
+      say("Two had already come apart on the rocks tonight. The third is still afloat. Holker, on the prow, bringing her in by hand. [WASD aim · hold SPACE to breathe · F to fire · L to lower]",9); return; }
+    if (this.phase!=='scope') return;
+    if (k==='f') this.fire();
+    if (k==='l') this.lower();
+  },
+  fire(){
+    this.shot=true; this.phase='fired'; this.t=0; this.flash=1; blip(60,.6,'sawtooth',.3); blip(1200,.08,'square',.2);
+    const hx=this.holker().x, hy=this.holker().y, hit=Math.hypot(this.aim.x-hx,this.aim.y-hy)<10;
+    say(hit? "The crosshairs rose and fell with the ship, and you allowed for all of it. Holker goes over the rail. At the wheel, Reginald does not know the channel." : "Rain, wind, darkness. The round goes into the black water. Holker does not even look up.", 8);
+    this.hit=hit;
+  },
+  lower(){
+    this.phase='lowered'; this.t=0;
+    say("You let the rest of the breath go and get to your feet. You work the bolt and catch the round as it springs clear.",7);
+  },
+  holker(){ const bob=Math.sin(this.t*0.9)*24, roll=Math.sin(this.t*0.55)*14; return {x:W/2+roll, y:H/2+bob}; },
+  update(dt){
+    this.t+=dt; if (textT>0){ textT-=dt; if(textT<=0) textEl.style.opacity=0; }
+    this.flash=Math.max(0,this.flash-dt*1.5);
+    if (this.phase==='scope'){
+      this.holding = !!keys[' '];
+      this.breath = Math.max(0,Math.min(1,this.breath + (this.holding?-dt*.18:dt*.25)));
+      const shake = this.holding && this.breath>0 ? 4 : (this.breath<=0? 60 : 26);
+      this.aim.vx += ((Math.random()-.5)*shake*8 + Math.sin(this.t*1.1)*shake)*dt;
+      this.aim.vy += ((Math.random()-.5)*shake*8 + Math.cos(this.t*0.8)*shake)*dt;
+      const s=90; if(keys['a']||keys['arrowleft']) this.aim.vx-=s*dt; if(keys['d']||keys['arrowright']) this.aim.vx+=s*dt;
+      if(keys['w']||keys['arrowup']) this.aim.vy-=s*dt; if(keys['s']||keys['arrowdown']) this.aim.vy+=s*dt;
+      this.aim.vx*=1-dt*3; this.aim.vy*=1-dt*3; this.aim.x+=this.aim.vx*dt; this.aim.y+=this.aim.vy*dt;
+      // the longer you hold him, the more you remember
+      const h=this.holker(), on=Math.hypot(this.aim.x-h.x,this.aim.y-h.y)<14;
+      if (on){ this.squeeze+=dt; if (this.squeeze>2.2 && this.memI<this.mem.length){ say(this.mem[this.memI++],4.5); this.squeeze=0; } }
+      if (this.memI>=this.mem.length && this.t>14 && !this.nudged){ this.nudged=true; say("A good man. No; not really. But a man who did not know what he was doing, which was something. And Reginald at the wheel. [F fire · L lower]",9); }
+    }
+    if (this.phase==='lowered'){ this.lowered=Math.min(1,this.lowered+dt*.4);
+      if (this.t>7 && this.t-dt<=7) say("You stand the round on its base on the table, beside what you have written. Luck or skill, the sea let Edmund Holker through. Who are you to overrule it?",8);
+      if (this.t>15 && !this.fin){ this.fin=true; textEl.style.opacity=0;
+        showCard(`<h1>· · ·</h1><p>It had begun already, in any case. It had begun whether the ships came or not, and one dead captain more would not have stopped it.</p><p class="hint">End of Chapter IV — The Light.<br>Chapter V, <em>The Streets</em>, is under construction.<br><br>[SPACE to begin again]</p>`, ()=>location.reload()); } }
+    if (this.phase==='fired' && this.t>8 && !this.fin){ this.fin=true; textEl.style.opacity=0;
+      showCard(`<h1>· · ·</h1><p>${this.hit? "He had done such sums once at a distance, and had never had to listen to the remainder. He listened to this one." : "The shot goes wide, and the ship comes on, and the round is spent."}</p><p class="hint">This is not how it went.<br><br>[SPACE to lie down behind the rifle again]</p>`, startCh4); }
+    hudEl.textContent = this.phase==='scope' ? `Breath: ${'▮'.repeat(Math.ceil(this.breath*8))}${'▯'.repeat(8-Math.ceil(this.breath*8))}` : '';
+  },
+  draw(){
+    g.fillStyle='#000'; g.fillRect(0,0,W,H);
+    if (this.phase==='write'){ // the lamp room, the dead lamp, the page
+      g.fillStyle='#0e1114'; g.fillRect(0,0,W,H); g.fillStyle='#1c2228'; g.fillRect(W/2-40,60,80,110);
+      g.fillStyle='#2a2f35'; g.fillRect(W/2-30,70,60,90); g.fillStyle='#3a3226'; g.fillRect(60,210,360,14);
+      g.fillStyle='#d8cdb0'; g.fillRect(200,196,70,16); g.fillStyle='#4a4030'; for(let i=0;i<4;i++) g.fillRect(204,199+i*3,50-i*7,1);
+      g.fillStyle='rgba(150,170,190,.2)'; for(let i=0;i<40;i++) g.fillRect(Math.random()*W,Math.random()*190,1,5);
+      return; }
+    // view through the scope
+    const ox=W/2-this.aim.x, oy=H/2-this.aim.y;
+    g.save(); g.translate(ox,oy);
+    g.fillStyle='#05080b'; g.fillRect(-W,-H,W*3,H*3);
+    g.strokeStyle='rgba(70,90,105,.35)'; for(let i=-10;i<24;i++){ g.beginPath(); for(let x=-W;x<W*2;x+=20) g.lineTo(x,i*22+Math.sin(x/50+this.t*1.2+i)*4+Math.sin(this.t*0.9)*24*.6); g.stroke(); }
+    const h=this.holker();
+    g.save(); g.translate(h.x,h.y+26); g.rotate(Math.sin(this.t*0.55)*.06);
+    g.fillStyle='#4a3828'; g.fillRect(-90,0,180,26); g.fillStyle='#3a2a1c'; g.fillRect(-70,-8,140,8);
+    g.fillStyle='#2e2a26'; g.fillRect(-4,-90,4,82); // mast
+    g.fillStyle='#2a2018'; for(let i=0;i<5;i++) g.fillRect(-60+i*22,-18,16,10); // crates
+    g.fillStyle='rgba(255,190,110,.9)'; g.fillRect(64,-16,3,3); g.fillStyle='#555'; g.fillRect(60,-22,8,14); // the boy at the wheel
+    g.restore();
+    g.fillStyle='#2c3640'; g.fillRect(h.x-5,h.y,10,22); g.fillStyle='#b89a7a'; g.fillRect(h.x-4,h.y-10,8,9); g.fillStyle='#111'; g.fillRect(h.x-6,h.y-12,12,3);
+    g.restore();
+    g.strokeStyle='rgba(150,170,190,.3)'; for(let i=0;i<40;i++){ const x=Math.random()*W,y=Math.random()*H; g.beginPath(); g.moveTo(x,y); g.lineTo(x-2,y+7); g.stroke(); }
+    // reticle
+    g.strokeStyle='rgba(190,185,170,.55)'; g.lineWidth=1; g.beginPath(); g.moveTo(0,H/2); g.lineTo(W/2-6,H/2); g.moveTo(W/2+6,H/2); g.lineTo(W,H/2); g.moveTo(W/2,0); g.lineTo(W/2,H/2-6); g.moveTo(W/2,H/2+6); g.lineTo(W/2,H); g.stroke();
+    // scope vignette
+    const r=Math.min(W,H)*.46, v=g.createRadialGradient(W/2,H/2,r*.8,W/2,H/2,r); v.addColorStop(0,'rgba(0,0,0,0)'); v.addColorStop(1,'#000'); g.fillStyle=v; g.fillRect(0,0,W,H);
+    g.fillStyle='#000'; g.beginPath(); g.rect(0,0,W,H); g.moveTo(W/2+r,H/2); g.arc(W/2,H/2,r,0,Math.PI*2,true); g.fill();
+    if (this.flash>0){ g.fillStyle=`rgba(255,230,190,${this.flash*.6})`; g.fillRect(0,0,W,H); }
+    if (this.lowered>0){ g.fillStyle=`rgba(0,0,0,${this.lowered})`; g.fillRect(0,0,W,H);
+      if (this.lowered>.6){ g.fillStyle=`rgba(190,150,80,${(this.lowered-.6)*2.5})`; g.fillRect(W/2-2,H/2-8,4,12); g.fillRect(W/2-3,H/2+4,6,2); } }
+  }
+};
+function startCh4(){ mode='ch4'; rainVol=.18; ch4.reset(); }
+if (location.hash==='#ch4') setTimeout(()=>{ hideCard(); startCh4(); },0);
+
 let last = 0;
-function loop(t){ const dt=Math.min(.05,(t-last)/1000||0); last=t; if(mode==='ch2'||mode==='ch3'){ const C=mode==='ch2'?ch2:ch3; if(!cardOpen) C.update(dt); C.draw(); } else { if(!cardOpen) update(dt); draw(t); } requestAnimationFrame(loop); }
+function loop(t){ const dt=Math.min(.05,(t-last)/1000||0); last=t; if(mode==='ch2'||mode==='ch3'||mode==='ch4'){ const C={ch2,ch3,ch4}[mode]; if(!cardOpen) C.update(dt); C.draw(); } else { if(!cardOpen) update(dt); draw(t); } requestAnimationFrame(loop); }
 for (let i=0;i<4;i++) rats.push({x:(10+i*14)*T,y:(MH-5)*T,vx:0,vy:0,t:0});
 showCard(`<h1>BY WEIGHT</h1><p>Bartholomew put his shoulder to the warehouse doors, got himself through, and let them slam behind him. It was pissing down outside.</p>
 <p class="hint">Chapter I — The Tally<br><br>WASD / arrows · E act · R draw · SPACE loose<br><br>[SPACE to begin]</p>`, startChapter);
