@@ -792,7 +792,10 @@ function startCh6(){ mode='ch6'; rainVol=0; ch6.reset(); }
 if (location.hash==='#ch6') setTimeout(()=>{ hideCard(); startCh6(); },0);
 
 let last = 0;
-function loop(t){ const dt=Math.min(.05,(t-last)/1000||0); last=t; if(mode!=='ch1'){ const C={ch2,ch3,ch4,ch5,ch6}[mode]; if(!cardOpen) C.update(dt); C.draw(); } else { if(!cardOpen) update(dt); draw(t); } requestAnimationFrame(loop); }
+// every chapter rises out of black
+let fadeMode=null, fadeA=1;
+function fadeIn(dt){ if (mode!==fadeMode){ fadeMode=mode; fadeA=1; } if (fadeA<=0) return; fadeA=Math.max(0,fadeA-dt*.6); g.fillStyle=`rgba(0,0,0,${fadeA})`; g.fillRect(0,0,W,H); }
+function loop(t){ const dt=Math.min(.05,(t-last)/1000||0); last=t; if(mode!=='ch1'){ const C={ch2,ch3,ch4,ch5,ch6}[mode]; if(!cardOpen) C.update(dt); C.draw(); } else { if(!cardOpen) update(dt); draw(t); } fadeIn(dt); requestAnimationFrame(loop); }
 for (let i=0;i<4;i++) rats.push({x:(10+i*14)*T,y:(MH-5)*T,vx:0,vy:0,t:0});
 // ----- title & chapter select (progress is kept in this browser) -----
 const CHAPTERS=[["I","The Tally",startChapter],["II","The Silver Fortune",startCh2],["III","The Sinking Horse",startCh3],["IV","The Light",startCh4],["V","The Streets",startCh5],["VI","By Weight",startCh6]];
