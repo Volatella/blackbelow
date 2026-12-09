@@ -794,9 +794,28 @@ if (location.hash==='#ch6') setTimeout(()=>{ hideCard(); startCh6(); },0);
 let last = 0;
 function loop(t){ const dt=Math.min(.05,(t-last)/1000||0); last=t; if(mode!=='ch1'){ const C={ch2,ch3,ch4,ch5,ch6}[mode]; if(!cardOpen) C.update(dt); C.draw(); } else { if(!cardOpen) update(dt); draw(t); } requestAnimationFrame(loop); }
 for (let i=0;i<4;i++) rats.push({x:(10+i*14)*T,y:(MH-5)*T,vx:0,vy:0,t:0});
-showCard(`<h1>BY WEIGHT</h1><p>Bartholomew put his shoulder to the warehouse doors, got himself through, and let them slam behind him. It was pissing down outside.</p>
-<p class="hint">Chapter I — The Tally<br><br>WASD / arrows · E act · R draw · SPACE loose<br><br>[SPACE to begin]</p>`, startChapter);
+// ----- title & chapter select (progress is kept in this browser) -----
+const CHAPTERS=[["I","The Tally",startChapter],["II","The Silver Fortune",startCh2],["III","The Sinking Horse",startCh3],["IV","The Light",startCh4],["V","The Streets",startCh5],["VI","By Weight",startCh6]];
+let unlocked=1; try{ unlocked=Math.max(1,Math.min(6,+localStorage.getItem('byweight.unlocked')||1)); }catch(e){}
+function reach(n){ if(n>unlocked){ unlocked=n; try{ localStorage.setItem('byweight.unlocked',n); }catch(e){} } }
+[startCh2,startCh3,startCh4,startCh5,startCh6].forEach((f,i)=>{ const name=['startCh2','startCh3','startCh4','startCh5','startCh6'][i]; window[name]=function(){ reach(i+2); return f.apply(this,arguments); }; });
+let titleOpen=false;
+function showTitle(){
+  const list=CHAPTERS.map(([n,t],i)=> i<unlocked? `<span style="opacity:.9">${i+1} · ${n} — ${t}</span>` : `<span style="opacity:.25">${i+1} · ${n} — · · ·</span>`).join('<br>');
+  showCard(`<h1>BY WEIGHT</h1><p>A place is the history of each event that has occurred there.</p>
+  <p class="hint" style="line-height:1.9">${list}<br><br>SPACE to begin${unlocked>1?' · or press a chapter number':''}</p>`, startChapter);
+  titleOpen=true;
+}
+addEventListener('keydown', e=>{ if(!titleOpen||!cardOpen) return; const n=+e.key; if(n>=1&&n<=unlocked){ e.stopImmediatePropagation(); titleOpen=false; card.classList.add('hidden'); cardOpen=false; cardNext=null; audio(); CHAPTERS[n-1][2]===startChapter? startChapter(): window[['','startCh2','startCh3','startCh4','startCh5','startCh6'][n-1]](); } }, true);
+addEventListener('keydown', e=>{ if(titleOpen && (e.key===' '||e.key==='Enter')) titleOpen=false; }, true);
+// low sea under everything: two slow detuned tones, swelling
+let seaStarted=false;
+function sea(){ if(!AC||seaStarted) return; seaStarted=true; const gn=AC.createGain(); gn.gain.value=.035; gn.connect(AC.destination);
+  for (const f of [43.6,55.1]){ const o=AC.createOscillator(); o.type='sine'; o.frequency.value=f; const lf=AC.createOscillator(), lg=AC.createGain(); lf.frequency.value=.07+f/2000; lg.gain.value=.03; lf.connect(lg).connect(gn.gain); o.connect(gn); o.start(); lf.start(); } }
+addEventListener('keydown', ()=>{ if(AC) sea(); });
+if (!location.hash) showTitle();
 requestAnimationFrame(loop);
+if (location.hash && !/^#ch[2-6]$/.test(location.hash)) showTitle();
 </script>
 </body>
 </html>
