@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>By Weight</title>
+<style>
+  html,body{margin:0;height:100%;background:#050607;color:#cfc6b4;font-family:Georgia,serif;overflow:hidden}
+  #wrap{position:relative;width:100vw;height:100vh;display:flex;align-items:center;justify-content:center}
+  canvas{background:#000;image-rendering:pixelated;max-width:100vw;max-height:100vh}
+  #text{position:absolute;left:50%;bottom:6%;transform:translateX(-50%);width:min(720px,90vw);
+    text-align:center;font-size:18px;line-height:1.5;text-shadow:0 0 6px #000;pointer-events:none;transition:opacity .6s}
+  #hud{position:absolute;top:12px;left:16px;font-size:14px;opacity:.8;pointer-events:none}
+  #card{position:absolute;inset:0;background:#030405;display:flex;align-items:center;justify-content:center;
+    flex-direction:column;padding:8vh 10vw;box-sizing:border-box;text-align:center;transition:opacity 1.2s}
+  #card h1{font-weight:normal;letter-spacing:.3em;font-size:42px;margin:0 0 .4em}
+  #card p{max-width:680px;font-size:18px;line-height:1.7;font-style:italic;color:#a9a292}
+  #card .hint{font-style:normal;font-size:14px;opacity:.6;margin-top:2em}
+  .hidden{opacity:0;pointer-events:none}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="c" width="480" height="300"></canvas>
+  <div id="hud"></div>
+  <div id="text"></div>
+  <div id="card"></div>
+</div>
+<script>
+"use strict";
+// ---------------------------------------------------------------
+// BY WEIGHT — a game after the story. Phase 1: Chapter I, "The Tally".
+// ---------------------------------------------------------------
+const cv = document.getElementById('c'), g = cv.getContext('2d');
+const W = cv.width, H = cv.height;
+function fit(){ const s = Math.max(1, Math.floor(Math.min(innerWidth/W, innerHeight/H))); cv.style.width = W*s+'px'; cv.style.height = H*s+'px'; }
+addEventListener('resize', fit); fit();
+
+const keys = {};
+addEventListener('keydown', e => { keys[e.key.toLowerCase()] = true; if(e.key===' ') e.preventDefault(); onPress(e.key.toLowerCase()); });
+addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
+
+// ----- audio (generated, no assets) -----
+let AC = null, rainNode = null;
+function audio(){
+  if (AC) return; AC = new (window.AudioContext||window.webkitAudioContext)();
+  const len = AC.sampleRate*2, buf = AC.createBuffer(1,len,AC.sampleRate), d = buf.getChannelData(0);
+  for (let i=0;i<len;i++) d[i] = Math.random()*2-1;
+  const src = AC.createBufferSource(); src.buffer = buf; src.loop = true;
+  const f = AC.createBiquadFilter(); f.type='lowpass'; f.frequency.value = 900;
+  rainNode = AC.createGain(); rainNode.gain.value = .12;
+  src.connect(f).connect(rainNode).connect(AC.destination); src.start();
+}
+function groan(vol=.4, dur=2.2){
+  if(!AC) return; const o = AC.createOscillator(), o2 = AC.createOscillator(), gn = AC.createGain(), f = AC.createBiquadFilter();
+  o.type='sawtooth'; o2.type='sawtooth'; f.type='lowpass'; f.frequency.value=260; f.Q.value=8;
+  const t = AC.currentTime; o.frequency.setValueAtTime(70,t); o.frequency.linearRampToValueAtTime(48,t+dur);
+  o2.frequency.setValueAtTime(73,t); o2.frequency.linearRampToValueAtTime(46,t+dur);
+  gn.gain.setValueAtTime(0,t); gn.gain.linearRampToValueAtTime(vol,t+.4); gn.gain.linearRampToValueAtTime(0,t+dur);
+  o.connect(f); o2.connect(f); f.connect(gn).connect(AC.destination); o.start(t); o2.start(t); o.stop(t+dur); o2.stop(t+dur);
+}
+function blip(freq, dur=.08, type='square', vol=.08){
+  if(!AC) return; const o=AC.createOscillator(), gn=AC.createGain(), t=AC.currentTime;
+  o.type=type; o.frequency.value=freq; gn.gain.setValueAtTime(vol,t); gn.gain.exponentialRampToValueAtTime(.0001,t+dur);
+  o.connect(gn).connect(AC.destination); o.start(t); o.stop(t+dur);
+}
+
+// ----- text / cards -----
+const textEl = document.getElementById('text'), hudEl = document.getElementById('hud'), card = document.getElementById('card');
+let textT = 0;
+function say(s, secs=4){ textEl.textContent = s; textEl.style.opacity = 1; textT = secs; }
+let cardOpen = true, cardNext = null;
+function showCard(html, next){ card.innerHTML = html; card.classList.remove('hidden'); cardOpen = true; cardNext = next; }
+function hideCard(){ card.classList.add('hidden'); cardOpen = false; const n = cardNext; cardNext = null; n && n(); }
+
+// ----- world: the warehouse -----
+// 16 rows of shelving running north-south. Player walks the front aisle (bottom) and can enter rows.
+const T = 12;                     // tile size
+const MW = 70, MH = 40;           // map in tiles
+const map = [];                   // 0 floor, 1 wall, 2 shelf
+for (let y=0;y<MH;y++){ map.push([]); for(let x=0;x<MW;x++) map[y].push((x==0||y==0||x==MW-1||y==MH-1)?1:0); }
+const rows = [];
+for (let r=0;r<16;r++){
+  const x = 4 + r*4;
+  for (let y=4;y<MH-9;y++){ map[y][x] = 2; map[y][x+1] = 2; }
+  rows.push({n:r+1, x:x, tag:{x:(x+0.5)*T+6, y:(MH-8)*T+4}, ticked:false});
+}
+// doors at the bottom-left
+const door = {x:2*T, y:(MH-2)*T};
+for (let x=1;x<4;x++) map[MH-1][x]=0;
+// office & lamps
+const lamps = rows.map((r,i)=>({x:(r.x+2.5)*T, y:6*T, on: i!==12, flick:Math.random()*9}));
+lamps.push({x:10*T,y:(MH-4)*T,on:true,flick:2},{x:40*T,y:(MH-4)*T,on:true,flick:5},{x:62*T,y:(MH-4)*T,on:true,flick:7});
+const aisle13 = (rows[12].x+3)*T;   // centre of the aisle east of row 13
+
+function solid(px,py){ const x=Math.floor(px/T), y=Math.floor(py/T); if(x<0||y<0||x>=MW||y>=MH) return true; return map[y][x]!==0; }
+
+// ----- entities -----
+const P = {x:door.x+T*2, y:door.y-T*2, dir:{x:1,y:0}, speed:52, loaded:false, drawing:0, pipe:true, will:1};
+const rats = [];
+let rat = null;          // the scripted rat
+const bolts = [];
+let black = null;        // the thing in the corner
+let phase = 'enter', phaseT = 0, cam = {x:0,y:0}, shake = 0, dark = 0, rainVol = .12;
+let embers = [];
+
+function startChapter(){
+  phase='enter'; phaseT=0;
+  say("Pissing down outside. Chain the doors. [WASD/arrows to move, E to act]", 6);
+}
+
+function onPress(k){
+  audio();
+  if (cardOpen){ if (k===' '||k==='enter'||k==='e') hideCard(); return; }
+  if (k==='e') act();
+  if (k===' ') fire();
+  if (k==='r') reload();
+}
+
+function act(){
+  if (phase==='enter' && dist(P,door)<T*3){ phase='chain'; blip(220,.3,'triangle',.15); blip(330,.2,'triangle',.1);
+    say("You run the chain through the handles. No break-ins since they started locking up. None before, either.",5);
+    setTimeout(()=>{ if(phase==='chain'){ phase='tally'; say("Take the clipboard. Walk the rows. Tick each tag. [E at the row's end]",5);} },3000); return; }
+  if (phase==='tally' || phase==='hunt'){
+    for (const r of rows){ if(!r.ticked && Math.hypot(P.x-r.tag.x,P.y-r.tag.y)<T*1.6){
+      if (r.n===13){ r.ticked=true; blip(140,.2,'triangle',.1); say("Thirteen. Lamp out, half the aisle dark. Finally, something that isn't your fault. You write: lamp out.",6); }
+      else { r.ticked=true; blip(520+r.n*20,.05); say(["The numbers tally. They always do.","Tallies.","You blow smoke at it anyway.","Crates. Stacked to the rafters.","Tallies. Thinking about your bed."][r.n%5],2.5); }
+      return; } }
+  }
+}
+function reload(){
+  if (phase!=='hunt' || P.loaded || P.drawing) return;
+  P.drawing = 1.2; say("You draw the string back until it locks...",2);
+}
+function fire(){
+  if (phase!=='hunt') return;
+  if (!P.loaded){ reload(); return; }
+  P.loaded=false; blip(900,.05,'square',.1); blip(120,.15,'sawtooth',.08);
+  bolts.push({x:P.x,y:P.y,vx:P.dir.x*260,vy:P.dir.y*260,life:1.5});
+}
+
+function dist(a,b){ return Math.hypot(a.x-b.x,a.y-b.y); }
+
+// ----- update -----
+function update(dt){
+  phaseT += dt;
+  if (textT>0){ textT-=dt; if(textT<=0) textEl.style.opacity=0; }
+  for (const l of lamps) l.flick += dt;
+
+  // movement
+  let mx=0,my=0;
+  if(keys['a']||keys['arrowleft']) mx--; if(keys['d']||keys['arrowright']) mx++;
+  if(keys['w']||keys['arrowup']) my--; if(keys['s']||keys['arrowdown']) my++;
+  let pull = {x:0,y:0};
+  if (black && phase==='drawn'){ // the wanting
+    const dx=black.x-P.x, dy=black.y-P.y, d=Math.hypot(dx,dy)||1;
+    const s = 30 + phaseT*7; pull.x = dx/d*s; pull.y = dy/d*s;
+    P.will = Math.max(0, P.will - dt*0.07);
+    if (mx||my){ // resisting costs more, and gets you less
+      P.will = Math.max(0,P.will-dt*0.05);
+    }
+  }
+  if (phase==='chain' || phase==='taken' || phase==='end') { mx=0; my=0; }
+  const sp = P.speed * (phase==='drawn'? Math.max(.15,P.will*0.6):1);
+  if (mx||my){ const l=Math.hypot(mx,my); P.dir={x:mx/l,y:my/l}; }
+  const vx = (mx? mx/Math.hypot(mx,my):0)*sp + pull.x, vy = (my? my/Math.hypot(mx,my):0)*sp + pull.y;
+  const nx=P.x+vx*dt, ny=P.y+vy*dt, r=4;
+  if(!solid(nx-r,P.y-r)&&!solid(nx+r,P.y-r)&&!solid(nx-r,P.y+r)&&!solid(nx+r,P.y+r)) P.x=nx;
+  if(!solid(P.x-r,ny-r)&&!solid(P.x+r,ny-r)&&!solid(P.x-r,ny+r)&&!solid(P.x+r,ny+r)) P.y=ny;
+
+  // pipe embers
+  if (P.pipe && Math.random()<dt*4) embers.push({x:P.x+3,y:P.y-5,vy:-8-Math.random()*6,life:1.4});
+  embers.forEach(e=>{e.y+=e.vy*dt; e.x+=Math.sin(e.life*6)*.2; e.life-=dt;}); embers = embers.filter(e=>e.life>0);
+
+  // crossbow
+  if (P.drawing>0){ P.drawing-=dt; if(P.drawing<=0){ P.drawing=0; P.loaded=true; blip(300,.06); say("...and lay a bolt in the groove. [SPACE to loose]",2.5);} }
+  for (const b of bolts){
+    b.x+=b.vx*dt; b.y+=b.vy*dt; b.life-=dt;
+    if (solid(b.x,b.y)){ b.life=0; blip(80,.1,'triangle',.08); }
+    if (rat && !rat.dead && Math.hypot(b.x-rat.x,b.y-rat.y)<8){
+      rat.dead=true; b.life=0; b.stuck=true; blip(1400,.25,'sawtooth',.12); blip(1100,.3,'square',.06);
+      say("A shriek. Then nothing.",3); phase='rat'; phaseT=0;
+    }
+  }
+  for (let i=bolts.length-1;i>=0;i--) if(bolts[i].life<=0 && !bolts[i].stuck) bolts.splice(i,1);
+
+  // ambient rats elsewhere
+  for (const a of rats){ a.t-=dt; if(a.t<0){a.t=1+Math.random()*2; a.vx=(Math.random()-.5)*60; a.vy=(Math.random()-.5)*20;}
+    const nx=a.x+a.vx*dt, ny=a.y+a.vy*dt; if(!solid(nx,ny)){a.x=nx;a.y=ny;} }
+
+  // script
+  if (phase==='tally'){
+    const done = rows.filter(r=>r.ticked).length;
+    if (rows[12].ticked && done>=13 && !rat){
+      phase='heard'; phaseT=0; groan(.45,2.6);
+      setTimeout(()=>say("A low groan from the dark end of the aisle. Like the creak of a ship. On dry land.",5),400);
+    }
+  }
+  if (phase==='heard'){
+    if (phaseT>5 && !rat){ say("“Hello?”",2); rat={x:aisle13, y:6*T, dead:false, w:0}; groan(.6,2); }
+    if (rat && Math.abs(P.x-aisle13)<T*1.5 && P.y<(MH-9)*T){
+      phase='hunt'; phaseT=0;
+      say("“Right! Port authority. Make yourself known or be shot.”  [R draws the crossbow]",5);
+    }
+  }
+  if (phase==='hunt' && rat){ rat.w+=dt; rat.x = aisle13 + Math.sin(rat.w*3)*5; rat.y = 6*T + Math.sin(rat.w*1.3)*4;
+    if (phaseT>8 && phaseT-dt<=8){ groan(.7,1.6); say("A gurgle, deep and wet, from no man's throat.",3); } }
+  if (phase==='rat' && phaseT>2 && Math.hypot(P.x-rat.x,P.y-rat.y)<T*1.6 && !black){
+    say("A rat. One rat, pinned through the middle. Nothing that size made that noise. Still: the bounty.",5);
+    black = {x:aisle13, y:2.6*T, r:0, pulse:0};
+    phase='calm'; phaseT=0; rainVol=.2;
+  }
+  if (phase==='calm' && phaseT>5){ phase='drawn'; phaseT=0; say("In the corner, where the shelving meets the wall: something black, wet, and still.",5); }
+  if (black){ black.pulse+=dt; black.r = Math.min(10, black.r+dt*3); }
+  if (phase==='drawn'){
+    if (phaseT>4 && phaseT-dt<=4) say("How peculiar. You want to be closer.",4);
+    if (phaseT>9 && phaseT-dt<=9){ P.pipe=false; blip(200,.15,'triangle',.1); say("The pipe slips out of your fingers and clatters on the floor.",4); }
+    if (P.will<.3 && phaseT>12 && phaseT-dt<=12) say("You get down on your haunches in front of it. After a while you put out your hand.",5);
+    if (dist(P,black)<T*1.1){ phase='taken'; phaseT=0; groan(.8,4); }
+  }
+  if (phase==='taken'){ dark=Math.min(1,dark+dt*.35); if(phaseT>4){ phase='end'; endChapter(); } }
+
+  if (AC && rainNode) rainNode.gain.value += (rainVol*(1-dark) - rainNode.gain.value)*dt;
+  shake = phase==='drawn'? .4+phaseT*.04 : 0;
+
+  // camera
+  cam.x += ((P.x - W/2) - cam.x)*Math.min(1,dt*4);
+  cam.y += ((P.y - H/2) - cam.y)*Math.min(1,dt*4);
+  cam.x = Math.max(0,Math.min(MW*T-W,cam.x)); cam.y = Math.max(0,Math.min(MH*T-H,cam.y));
+
+  const ticked = rows.filter(r=>r.ticked).length;
+  hudEl.textContent = (phase==='tally'||phase==='heard'||phase==='hunt') ? `Tally: ${ticked}/16${phase==='hunt'?(P.loaded?'   ·   crossbow: loaded':P.drawing?'   ·   drawing…':'   ·   crossbow: slack'):''}` : '';
+}
+
+// ----- draw -----
+let t0 = 0;
+function draw(time){
+  const ox = Math.round(cam.x + (Math.random()-.5)*shake*2), oy = Math.round(cam.y + (Math.random()-.5)*shake*2);
+  g.fillStyle='#0c0b0a'; g.fillRect(0,0,W,H);
+  g.save(); g.translate(-ox,-oy);
+  // floor boards
+  for (let y=0;y<MH;y++) for (let x=0;x<MW;x++){
+    const px=x*T,py=y*T; if(px+T<ox||px>ox+W||py+T<oy||py>oy+H) continue;
+    const m=map[y][x];
+    if (m===1){ g.fillStyle='#24201c'; g.fillRect(px,py,T,T); g.fillStyle='#1a1714'; g.fillRect(px,py+T-2,T,2); }
+    else if (m===2){ g.fillStyle='#3a2c1e'; g.fillRect(px,py,T,T); g.fillStyle='#4c3a27'; g.fillRect(px+1,py+1,T-2,T-3); g.fillStyle='#2a1f15'; g.fillRect(px,py+T/2,T,1); }
+    else { g.fillStyle=(y%2)?'#1d1915':'#201b17'; g.fillRect(px,py,T,T); g.fillStyle='#161310'; g.fillRect(px+((x*7+y*3)%T),py,1,T); }
+  }
+  // row tags
+  for (const r of rows){ g.fillStyle = r.ticked? '#6f8a5a':'#b8a27a'; g.fillRect(r.tag.x-3,r.tag.y-3,6,6);
+    g.fillStyle='#000'; g.font='7px monospace'; g.fillText(r.n,r.tag.x-3,r.tag.y+12); }
+  // doors
+  g.fillStyle = phase==='enter'?'#5a4a35':'#3a3026'; g.fillRect(T*1,(MH-1)*T,T*3,T);
+  if (phase!=='enter'){ g.strokeStyle='#8a8a8a'; g.beginPath(); g.moveTo(T*1.2,(MH-.5)*T); g.lineTo(T*3.8,(MH-.5)*T); g.stroke(); }
+  // the black
+  if (black){
+    const pr = black.r + Math.sin(black.pulse*1.7)*1.2;
+    g.fillStyle='#000'; g.beginPath(); g.ellipse(black.x,black.y,pr*1.4,pr*.8,0,0,7); g.fill();
+    g.fillStyle='rgba(120,140,150,.25)'; g.beginPath(); g.ellipse(black.x-pr*.4,black.y-pr*.25,pr*.3,pr*.12,0,0,7); g.fill();
+  }
+  // rat
+  if (rat){ g.fillStyle = rat.dead? '#5a2a22':'#6b5e52'; g.fillRect(rat.x-3,rat.y-2,6,4); g.fillRect(rat.x+3,rat.y-1,3,1); }
+  for (const a of rats){ g.fillStyle='#4d443b'; g.fillRect(a.x-2,a.y-1,4,3); }
+  // bolts
+  g.strokeStyle='#c9b28a'; for (const b of bolts){ g.beginPath(); g.moveTo(b.x,b.y); g.lineTo(b.x-b.vx*.03,b.y-b.vy*.03); g.stroke(); }
+  // player: Bart
+  g.fillStyle='#3d4c5c'; g.fillRect(P.x-4,P.y-4,8,8);           // coat
+  g.fillStyle='#c4a88a'; g.fillRect(P.x-3,P.y-8,6,5);           // head
+  g.fillStyle='#8f8f8f'; g.fillRect(P.x-3,P.y-4,6,1);           // stubble line
+  if (phase==='hunt'){ g.strokeStyle=P.loaded?'#d8c08a':'#7a6a4a'; g.beginPath(); g.moveTo(P.x,P.y); g.lineTo(P.x+P.dir.x*10,P.y+P.dir.y*10); g.stroke(); }
+  for (const e of embers){ g.fillStyle=`rgba(255,${120+e.life*80|0},40,${e.life/1.4})`; g.fillRect(e.x,e.y,1,1); }
+  g.restore();
+
+  // lighting: darkness with holes cut by lamps & pipe
+  const L = lightCanvas, lg = L.getContext('2d');
+  lg.globalCompositeOperation='source-over'; lg.fillStyle='rgba(2,3,5,'+(0.93)+')'; lg.fillRect(0,0,W,H);
+  lg.globalCompositeOperation='destination-out';
+  function hole(x,y,r,a){ const gr=lg.createRadialGradient(x,y,0,x,y,r); gr.addColorStop(0,`rgba(0,0,0,${a})`); gr.addColorStop(1,'rgba(0,0,0,0)'); lg.fillStyle=gr; lg.beginPath(); lg.arc(x,y,r,0,7); lg.fill(); }
+  for (const l of lamps){ if(!l.on) continue; const f = .85+Math.sin(l.flick*13)*.05+(Math.random()<.01?-.4:0); hole(l.x-ox,l.y-oy,52*f,.9*f); }
+  hole(P.x-ox,P.y-oy, P.pipe? 44:22, P.pipe? .8:.5);
+  lg.globalCompositeOperation='source-over';
+  g.drawImage(L,0,0);
+  // warm tint
+  g.fillStyle='rgba(255,170,90,.04)'; g.fillRect(0,0,W,H);
+  // rain on the roof: streak hints at top
+  g.fillStyle='rgba(160,180,200,.05)'; for(let i=0;i<30;i++){ g.fillRect(Math.random()*W,Math.random()*H,1,4); }
+  // will meter during the wanting
+  if (phase==='drawn'){ g.fillStyle='rgba(0,0,0,.5)'; g.fillRect(W/2-50,10,100,4); g.fillStyle='#8a9aa8'; g.fillRect(W/2-50,10,100*P.will,4); }
+  if (dark>0){ g.fillStyle=`rgba(0,0,0,${dark})`; g.fillRect(0,0,W,H); }
+}
+const lightCanvas = document.createElement('canvas'); lightCanvas.width=W; lightCanvas.height=H;
+
+function endChapter(){
+  showCard(`<h1>· · ·</h1><p>A place is the history of each event that has occurred there. We give a greater weight to ground on which a man has died, as though something of him had stayed to keep it.</p>
+  <p class="hint">End of Chapter I — The Tally.<br>Chapter II, <em>The Silver Fortune</em>, is under construction.<br><br>[SPACE to begin again]</p>`, ()=>location.reload());
+}
+
+let last = 0;
+function loop(t){ const dt=Math.min(.05,(t-last)/1000||0); last=t; if(!cardOpen) update(dt); draw(t); requestAnimationFrame(loop); }
+for (let i=0;i<4;i++) rats.push({x:(10+i*14)*T,y:(MH-5)*T,vx:0,vy:0,t:0});
+showCard(`<h1>BY WEIGHT</h1><p>Bartholomew put his shoulder to the warehouse doors, got himself through, and let them slam behind him. It was pissing down outside.</p>
+<p class="hint">Chapter I — The Tally<br><br>WASD / arrows · E act · R draw · SPACE loose<br><br>[SPACE to begin]</p>`, startChapter);
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
