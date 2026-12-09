@@ -114,6 +114,7 @@ function onPress(k){
   if (cardOpen){ if (k===' '||k==='enter'||k==='e') hideCard(); return; }
   if (mode==='ch3'){ ch3.press(k); return; }
   if (mode==='ch4'){ ch4.press(k); return; }
+  if (mode==='ch5'){ ch5.press(k); return; }
   if (k==='e') act();
   if (k===' ') fire();
   if (k==='r') reload();
@@ -543,7 +544,7 @@ const ch4 = {
     if (this.phase==='lowered'){ this.lowered=Math.min(1,this.lowered+dt*.4);
       if (this.t>7 && this.t-dt<=7) say("You stand the round on its base on the table, beside what you have written. Luck or skill, the sea let Edmund Holker through. Who are you to overrule it?",8);
       if (this.t>15 && !this.fin){ this.fin=true; textEl.style.opacity=0;
-        showCard(`<h1>· · ·</h1><p>It had begun already, in any case. It had begun whether the ships came or not, and one dead captain more would not have stopped it.</p><p class="hint">End of Chapter IV — The Light.<br>Chapter V, <em>The Streets</em>, is under construction.<br><br>[SPACE to begin again]</p>`, ()=>location.reload()); } }
+        showCard(`<h1>· · ·</h1><p>It had begun already, in any case. It had begun whether the ships came or not, and one dead captain more would not have stopped it.</p><p class="hint">End of Chapter IV — The Light.<br><br>[SPACE to continue]</p>`, startCh5); } }
     if (this.phase==='fired' && this.t>8 && !this.fin){ this.fin=true; textEl.style.opacity=0;
       showCard(`<h1>· · ·</h1><p>${this.hit? "He had done such sums once at a distance, and had never had to listen to the remainder. He listened to this one." : "The shot goes wide, and the ship comes on, and the round is spent."}</p><p class="hint">This is not how it went.<br><br>[SPACE to lie down behind the rifle again]</p>`, startCh4); }
     hudEl.textContent = this.phase==='scope' ? `Breath: ${'▮'.repeat(Math.ceil(this.breath*8))}${'▯'.repeat(8-Math.ceil(this.breath*8))}` : '';
@@ -584,8 +585,99 @@ const ch4 = {
 function startCh4(){ mode='ch4'; rainVol=.18; ch4.reset(); }
 if (location.hash==='#ch4') setTimeout(()=>{ hideCard(); startCh4(); },0);
 
+
+// ---------------------------------------------------------------
+// CHAPTER V — The Streets. Reggie, one stocking short, walking down to
+// the port for his pay. Chestmont does what it likes with its turnings.
+// ---------------------------------------------------------------
+const ch5 = {
+  C: 16, R: 12,               // cell size; cells beyond R from Reggie are forgotten, and come back different
+  reset(){ this.cells=new Map(); this.p={x:0.5*16,y:0.5*16}; this.t=0; this.ran=0; this.epoch=1; this.phase='walk';
+    this.goal=110; this.metY=55; this.yarley=null; this.fin=false; this.dir=0; this.cat=null;
+    say("Morning, then. Clothes folded on the dresser, one stocking gone. Downhill is the harbor. [WASD walk · SHIFT run]",7); },
+  press(k){
+    if (cardOpen){ if (k===' '||k==='enter'||k==='e') hideCard(); return; }
+  },
+  cell(cx,cy){
+    const key=cx+','+cy; let c=this.cells.get(key);
+    if (!c){
+      const street = (cx%3===0) || (cy%3===0);
+      const r = Math.random();
+      const depth = Math.max(0,cy)/this.goal;
+      const vert = cx%3===0, bl = vert ? (cy%3===1 ? .1+depth*.15 : 0) : .15+depth*.15;
+      c = { wall: cy<-1 ? true : (!street || r < bl), win: Math.random()<.5, black: Math.min(1, depth*.9 + this.ran*.02 + Math.random()*.2) };
+      if (cx===0 && cy>=-1 && cy<=1) c.wall=false;
+      this.cells.set(key,c);
+    }
+    return c;
+  },
+  solid(px,py){ return this.cell(Math.floor(px/this.C),Math.floor(py/this.C)).wall; },
+  update(dt){
+    this.t+=dt; if (textT>0){ textT-=dt; if(textT<=0) textEl.style.opacity=0; }
+    let mx=0,my=0; if(keys['a']||keys['arrowleft']) mx--; if(keys['d']||keys['arrowright']) mx++;
+    if(keys['w']||keys['arrowup']) my--; if(keys['s']||keys['arrowdown']) my++;
+    if (this.phase==='talk' || this.phase==='done') { mx=my=0; }
+    const run = keys['shift'] && (mx||my);
+    if (run){ this.ran+=dt; if (this.ran>3 && !this.warned){ this.warned=true; say("It was the running, he'd decide later, that made it something to run from.",5); } }
+    const sp = run? 70: 38, l=Math.hypot(mx,my)||1, r=4;
+    const nx=this.p.x+mx/l*sp*dt, ny=this.p.y+my/l*sp*dt;
+    if(!this.solid(nx-r,this.p.y-r)&&!this.solid(nx+r,this.p.y-r)&&!this.solid(nx-r,this.p.y+r)&&!this.solid(nx+r,this.p.y+r)) this.p.x=nx;
+    if(!this.solid(this.p.x-r,ny-r)&&!this.solid(this.p.x+r,ny-r)&&!this.solid(this.p.x-r,ny+r)&&!this.solid(this.p.x+r,ny+r)) this.p.y=ny;
+    // forget what is out of sight; the town will make it up again
+    const pcx=Math.floor(this.p.x/this.C), pcy=Math.floor(this.p.y/this.C);
+    if (Math.random()<dt*2) for (const k of [...this.cells.keys()]){ const [x,y]=k.split(',').map(Number); if (Math.abs(x-pcx)>this.R||Math.abs(y-pcy)>this.R) this.cells.delete(k); }
+    // never let him be walled in completely: the cell he stands in is street
+    const depth=pcy;
+    const lines=[[8,"Chestmont was a nowhere town, but there was always something. This morning there is nothing at all."],[18,"You don't know this street. No doors. Windows, any number, every one open and black inside."],[32,"The walls are turning black. Like the weed on the mooring lines of the Silver Fortune."],[44,"In the rubbish something stirs. A small skull looks up out of the heap, yellow-white."],[75,"You price the bees as you go. A dozen hives, a cart, your keep. More than you've ever held."],[92,"It was the list that stuck. The cooperage, the barges, the bees. In the right order."]];
+    for (const [d,t] of lines) if (depth>=d && !this['l'+d]){ this['l'+d]=1; say(t,6); }
+    if (depth>=this.metY && this.phase==='walk' && !this.yarley){
+      this.phase='talk'; this.yarley={x:this.p.x+10,y:this.p.y+4}; this.ti=0; this.tt=0;
+    }
+    if (this.phase==='talk'){ this.tt+=dt;
+      const conv=["A hand closes on your shoulder. Yarley, out of breath. “Thank goodness. I have found you.”",
+        "“You wouldn't happen to be leaving, would you? Take the north road. Keep going.”",
+        "“I have kept a list. The cooperage. The inland barges. The woman who was going to teach you bees. Now is your chance.”",
+        "There is something black under his fingernails. “If you'd light the lamp as you're meant to, I might live long enough to go, eh?”",
+        "It hurts him. You see it land. “You don't belong here.” He walks off with the mud climbing his gray suit.",
+        "The north road is right there, up the hill. The harbor, and your pay, are down it. [W: north road · S: down to the port]"];
+      if (this.ti<conv.length && this.tt>this.ti*5.5){ say(conv[this.ti],this.ti===conv.length-1?99:5.5); this.ti++; }
+      if (this.ti>=4) this.yarley.y+=dt*14;
+      if (this.ti>=conv.length){ if (keys['w']||keys['arrowup']) this.north(); else if (keys['s']||keys['arrowdown']){ this.phase='walk2'; say("But you're owed your pay. You go down to the port to get it.",5); } }
+    }
+    if (depth>=this.goal && !this.fin){ this.fin=true; this.phase='done';
+      showCard(`<h1>· · ·</h1><p>Tar and weed, as always, and under them this morning something heavy and sweet that he put down to the fish sheds. The Silver Fortune sat at her moorings with nobody on her deck. The warehouse doors stood open.</p><p class="hint">End of Chapter V — The Streets.<br>Chapter VI, <em>By Weight</em>, is under construction.<br><br>[SPACE to begin again]</p>`, ()=>location.reload()); }
+    hudEl.textContent = this.phase==='talk'? '' : `Downhill to the harbor: ${Math.max(0,this.goal-depth)} streets`;
+  },
+  north(){ if (this.fin) return; this.fin=true; this.phase='done';
+    showCard(`<h1>· · ·</h1><p>For a moment he was tempted, and this time the moment held. Somewhere inland there is a woman with forty hives, and a young man at her gate in one stocking.</p><p class="hint">This is not how it went. He was owed his pay.<br><br>[SPACE to stand in the street again]</p>`, ()=>{ startCh5(); this.p.y=(this.metY+.5)*this.C; this.phase='walk2'; this.yarley={x:-999,y:-999}; say("He went down to the port to get it.",4); }); },
+  draw(){
+    const C=this.C, ox=Math.round(this.p.x-W/2), oy=Math.round(this.p.y-H/2);
+    g.fillStyle='#0d0e10'; g.fillRect(0,0,W,H);
+    const x0=Math.floor(ox/C)-1, y0=Math.floor(oy/C)-1;
+    for (let cy=y0; cy<y0+H/C+3; cy++) for (let cx=x0; cx<x0+W/C+3; cx++){
+      const c=this.cell(cx,cy), px=cx*C-ox, py=cy*C-oy;
+      if (c.wall){ const b=c.black; g.fillStyle=`rgb(${74-b*64|0},${58-b*48|0},${50-b*40|0})`; g.fillRect(px,py,C,C);
+        g.fillStyle=`rgba(0,0,0,${.25+b*.4})`; g.fillRect(px,py+C-3,C,3);
+        if (c.win && b<.9){ g.fillStyle='#000'; g.fillRect(px+5,py+4,6,6); }
+        if (b>.4){ g.fillStyle=`rgba(5,12,10,${(b-.4)*1.4})`; g.fillRect(px+((cx*5)%7),py+((cy*3)%5),7,9); } }
+      else { g.fillStyle=(cx+cy)%2?'#3a3a40':'#36363c'; g.fillRect(px,py,C,C); g.fillStyle='rgba(40,30,20,.4)'; g.fillRect(px+((cx*7)%11),py+((cy*13)%9),4,3); }
+    }
+    if (this.yarley){ const y=this.yarley; g.fillStyle='#7a7a7e'; g.fillRect(y.x-ox-4,y.y-oy-4,8,9); g.fillStyle='#c8b8a0'; g.fillRect(y.x-ox-3,y.y-oy-9,6,5); g.fillStyle='#000'; g.fillRect(y.x-ox-3,y.y-oy+3,8,2); }
+    const px=this.p.x-ox, py=this.p.y-oy;
+    g.fillStyle='#6a4a30'; g.fillRect(px-4,py-4,8,8); g.fillStyle='#d8b890'; g.fillRect(px-3,py-9,6,5);
+    // morning light: washed blue; the dark grows as he goes down
+    const depth=Math.max(0,this.p.y/C)/this.goal, rad=220-depth*120-Math.min(60,this.ran*6);
+    const v=g.createRadialGradient(px,py,20,px,py,Math.max(70,rad)); v.addColorStop(0,'rgba(0,0,0,0)'); v.addColorStop(1,'rgba(0,0,0,.92)'); g.fillStyle=v; g.fillRect(0,0,W,H);
+    g.fillStyle='rgba(120,150,200,.07)'; g.fillRect(0,0,W,H);
+    // which way is down
+    g.fillStyle='rgba(200,190,170,.4)'; g.beginPath(); g.moveTo(W-20,H-14); g.lineTo(W-26,H-24); g.lineTo(W-14,H-24); g.fill();
+  }
+};
+function startCh5(){ mode='ch5'; rainVol=0; if(rainNode) rainNode.gain.value=0; ch5.reset(); }
+if (location.hash==='#ch5') setTimeout(()=>{ hideCard(); startCh5(); },0);
+
 let last = 0;
-function loop(t){ const dt=Math.min(.05,(t-last)/1000||0); last=t; if(mode==='ch2'||mode==='ch3'||mode==='ch4'){ const C={ch2,ch3,ch4}[mode]; if(!cardOpen) C.update(dt); C.draw(); } else { if(!cardOpen) update(dt); draw(t); } requestAnimationFrame(loop); }
+function loop(t){ const dt=Math.min(.05,(t-last)/1000||0); last=t; if(mode!=='ch1'){ const C={ch2,ch3,ch4,ch5}[mode]; if(!cardOpen) C.update(dt); C.draw(); } else { if(!cardOpen) update(dt); draw(t); } requestAnimationFrame(loop); }
 for (let i=0;i<4;i++) rats.push({x:(10+i*14)*T,y:(MH-5)*T,vx:0,vy:0,t:0});
 showCard(`<h1>BY WEIGHT</h1><p>Bartholomew put his shoulder to the warehouse doors, got himself through, and let them slam behind him. It was pissing down outside.</p>
 <p class="hint">Chapter I — The Tally<br><br>WASD / arrows · E act · R draw · SPACE loose<br><br>[SPACE to begin]</p>`, startChapter);
