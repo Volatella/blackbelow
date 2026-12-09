@@ -292,11 +292,102 @@ const lightCanvas = document.createElement('canvas'); lightCanvas.width=W; light
 
 function endChapter(){
   showCard(`<h1>· · ·</h1><p>A place is the history of each event that has occurred there. We give a greater weight to ground on which a man has died, as though something of him had stayed to keep it.</p>
-  <p class="hint">End of Chapter I — The Tally.<br>Chapter II, <em>The Silver Fortune</em>, is under construction.<br><br>[SPACE to begin again]</p>`, ()=>location.reload());
+  <p class="hint">End of Chapter I — The Tally.<br><br>[SPACE to continue]</p>`, startCh2);
 }
 
+
+// ---------------------------------------------------------------
+// CHAPTER II — The Silver Fortune. Holker brings her in by hand past
+// the rocks off Chestmont. The lighthouse is not lit.
+// ---------------------------------------------------------------
+let mode = 'ch1';
+function ch2Centre(d){ return W/2 + (Math.sin(d/260)*110 + Math.sin(d/97)*30)*Math.min(1,d/700); }
+const ch2 = {
+  reset(){
+    this.x = W/2; this.vx = 0; this.helm = 0; this.dist = 0; this.goal = 2600; this.hull = 3;
+    this.rocks = []; this.flash = 0; this.nextFlash = 3; this.hitT = 0; this.t = 0; this.done = false;
+    this.wrecks = []; this.lines = [
+      [150,"“Why in the burning hells isn't the lighthouse lit?”"],
+      [700,"Reggie, at the wheel: “Yarley's on the drink again, eh?”"],
+      [1300,"Forward, Simon eats his supper on a crate. “These are sweating, Captain.”"],
+      [1900,"“Eat your supper, Simon.”"],
+      [2400,"The glow of Chestmont, faint, around the point."]];
+    // channel: a winding safe path; rocks either side
+    for (let d=200; d<this.goal-150; d+=34){
+      const cx = ch2Centre(d), gap = 120 - d/this.goal*30;
+      this.rocks.push({d, x: cx-gap/2-14-Math.random()*40, r:10+Math.random()*10});
+      this.rocks.push({d, x: cx+gap/2+14+Math.random()*40, r:10+Math.random()*10});
+      if (Math.random()<.25) this.rocks.push({d:d+17, x: cx + (Math.random()<.5?-1:1)*gap*.32, r:5+Math.random()*3});
+    }
+    for (let i=0;i<2;i++) this.wrecks.push({d:600+i*900, x:W/2+(i?-130:140)});
+  },
+  update(dt){
+    this.t += dt;
+    if (textT>0){ textT-=dt; if(textT<=0) textEl.style.opacity=0; }
+    let h = 0; if(keys['a']||keys['arrowleft']) h--; if(keys['d']||keys['arrowright']) h++;
+    // an old ship; nobody built her to turn like this
+    this.helm += (h - this.helm) * dt * 1.4;
+    this.vx += this.helm * 70 * dt; this.vx *= (1 - dt*.6);
+    this.x += this.vx * dt + Math.sin(this.t*0.8)*8*dt;   // the swell
+    this.x = Math.max(20, Math.min(W-20, this.x));
+    const speed = 46; this.dist += speed*dt;
+    for (const [d,line] of this.lines) if (this.dist>=d && this.dist-speed*dt<d) say(line,5);
+    // lightning shows the rocks for a moment
+    this.nextFlash -= dt; if (this.nextFlash<0){ this.flash = 1; this.nextFlash = 3 + Math.random()*4; blip(60,.6,'sawtooth',.05); }
+    this.flash = Math.max(0, this.flash - dt*2.2);
+    this.hitT = Math.max(0, this.hitT - dt);
+    const sy = H-60;
+    for (const r of this.rocks){
+      const y = sy - (r.d - this.dist)*1.0;
+      if (!r.hit && Math.abs(y-sy)<r.r+6 && Math.abs(r.x-this.x)<r.r+8){
+        r.hit = true; this.hull--; this.hitT = .6; groan(.6,1.2); blip(70,.4,'sawtooth',.15);
+        say(this.hull>0 ? ["Twice the cliff came close enough to hear the swell breaking.","She groans along her length. Still afloat."][this.hull%2] : "She comes apart on the rocks under the dark lamp.", 4);
+        if (this.hull<=0){ this.done = true; setTimeout(()=>showCard(`<h1>· · ·</h1><p>Two had already come apart on the rocks tonight. The second had taken longer than he would have guessed, and there had been voices in it for a while.</p><p class="hint">[SPACE to try the channel again]</p>`, startCh2), 1500); }
+      }
+    }
+    if (!this.done && this.dist >= this.goal){ this.done = true;
+      showCard(`<h1>· · ·</h1><p>When I was a boy my parents would take me down to the shore on fine days, and they never tired of remarking how the water shimmered. They never stayed for sunset.</p><p class="hint">End of Chapter II — The Silver Fortune.<br>Chapter III, <em>The Sinking Horse</em>, is under construction.<br><br>[SPACE to begin again]</p>`, ()=>location.reload()); }
+    hudEl.textContent = `Hull: ${'■'.repeat(Math.max(0,this.hull))}${'□'.repeat(3-Math.max(0,this.hull))}   ·   Chestmont: ${Math.max(0,Math.round((this.goal-this.dist)/10))} cables   ·   A/D to steer`;
+  },
+  draw(){
+    const sh = this.hitT*6;
+    g.save(); g.translate((Math.random()-.5)*sh,(Math.random()-.5)*sh);
+    g.fillStyle = '#04070a'; g.fillRect(-10,-10,W+20,H+20);
+    // swell lines
+    g.strokeStyle='rgba(60,80,95,.25)';
+    for (let i=0;i<14;i++){ const y=((i*26 + this.dist*1.0)%(H+30))-20; g.beginPath();
+      for (let x=0;x<=W;x+=16) g.lineTo(x, y+Math.sin(x/40+this.t*1.5+i)*3); g.stroke(); }
+    const sy = H-60, vis = .08 + this.flash*.9;
+    for (const r of this.rocks){ const y = sy-(r.d-this.dist); if (y<-30||y>H+30) continue;
+      const near = Math.max(0, 1-Math.hypot(r.x-this.x,y-sy)/70);
+      const a = Math.min(1, vis + near*.6);
+      g.fillStyle=`rgba(70,66,60,${a})`; g.beginPath(); g.arc(r.x,y,r.r,0,7); g.fill();
+      g.strokeStyle=`rgba(200,210,215,${a*.6})`; g.beginPath(); g.arc(r.x,y,r.r+2+Math.sin(this.t*3+r.d)*1.5,0,7); g.stroke(); }
+    for (const w of this.wrecks){ const y=sy-(w.d-this.dist); if(y<-30||y>H+30) continue;
+      g.fillStyle=`rgba(90,70,50,${.15+this.flash*.8})`; g.fillRect(w.x-14,y-3,28,5); g.fillRect(w.x-2,y-16,2,14); }
+    // the dark lighthouse on the cliff, top-right; only lightning shows it
+    const ly = sy-(this.goal-500-this.dist)*.25 - 40;
+    g.fillStyle=`rgba(40,40,44,${.2+this.flash*.8})`; g.fillRect(W-60,ly,12,40); g.fillRect(W-62,ly-6,16,6);
+    if (this.dist>this.goal-500){ const k=(this.dist-(this.goal-500))/500; g.fillStyle=`rgba(255,180,90,${k*.5})`; g.beginPath(); g.arc(W/2, -20+k*30, 60*k, 0, 7); g.fill(); }
+    // the Silver Fortune
+    g.save(); g.translate(this.x, sy); g.rotate(this.helm*.25 + Math.sin(this.t*0.8)*.05);
+    g.fillStyle='#5a4632'; g.beginPath(); g.moveTo(0,-20); g.lineTo(8,-6); g.lineTo(7,16); g.lineTo(-7,16); g.lineTo(-8,-6); g.closePath(); g.fill();
+    g.fillStyle='#3a2c1e'; for(let i=0;i<4;i++) g.fillRect(-5,-4+i*4,10,3);   // the crates
+    g.fillStyle='#c4a88a'; g.fillRect(-1,-17,2,2);                             // Holker at the prow
+    g.fillStyle='rgba(255,190,110,.8)'; g.fillRect(-1,12,2,2);                 // lamp at the wheel
+    g.restore();
+    // rain
+    g.strokeStyle='rgba(150,170,190,.25)'; for(let i=0;i<70;i++){ const x=Math.random()*W, y=Math.random()*H; g.beginPath(); g.moveTo(x,y); g.lineTo(x-3,y+9); g.stroke(); }
+    if (this.flash>0){ g.fillStyle=`rgba(200,215,230,${this.flash*.25})`; g.fillRect(0,0,W,H); }
+    g.restore();
+  }
+};
+function startCh2(){ mode='ch2'; ch2.reset(); rainVol=.25; if(rainNode) rainNode.gain.value=.25; dark=0;
+  say("Edmund Holker at the prow of the Silver Fortune, rain in his face. The rocks off Chestmont come up out of the dark one at a time.",6); }
+if (location.hash==='#ch2') setTimeout(()=>{ hideCard(); startCh2(); },0);
+
 let last = 0;
-function loop(t){ const dt=Math.min(.05,(t-last)/1000||0); last=t; if(!cardOpen) update(dt); draw(t); requestAnimationFrame(loop); }
+function loop(t){ const dt=Math.min(.05,(t-last)/1000||0); last=t; if(mode==='ch2'){ if(!cardOpen) ch2.update(dt); ch2.draw(); } else { if(!cardOpen) update(dt); draw(t); } requestAnimationFrame(loop); }
 for (let i=0;i<4;i++) rats.push({x:(10+i*14)*T,y:(MH-5)*T,vx:0,vy:0,t:0});
 showCard(`<h1>BY WEIGHT</h1><p>Bartholomew put his shoulder to the warehouse doors, got himself through, and let them slam behind him. It was pissing down outside.</p>
 <p class="hint">Chapter I — The Tally<br><br>WASD / arrows · E act · R draw · SPACE loose<br><br>[SPACE to begin]</p>`, startChapter);
