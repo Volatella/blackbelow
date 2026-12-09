@@ -115,6 +115,7 @@ function onPress(k){
   if (mode==='ch3'){ ch3.press(k); return; }
   if (mode==='ch4'){ ch4.press(k); return; }
   if (mode==='ch5'){ ch5.press(k); return; }
+  if (mode==='ch6'){ ch6.press(k); return; }
   if (k==='e') act();
   if (k===' ') fire();
   if (k==='r') reload();
@@ -645,7 +646,7 @@ const ch5 = {
       if (this.ti>=conv.length){ if (keys['w']||keys['arrowup']) this.north(); else if (keys['s']||keys['arrowdown']){ this.phase='walk2'; say("But you're owed your pay. You go down to the port to get it.",5); } }
     }
     if (depth>=this.goal && !this.fin){ this.fin=true; this.phase='done';
-      showCard(`<h1>· · ·</h1><p>Tar and weed, as always, and under them this morning something heavy and sweet that he put down to the fish sheds. The Silver Fortune sat at her moorings with nobody on her deck. The warehouse doors stood open.</p><p class="hint">End of Chapter V — The Streets.<br>Chapter VI, <em>By Weight</em>, is under construction.<br><br>[SPACE to begin again]</p>`, ()=>location.reload()); }
+      showCard(`<h1>· · ·</h1><p>Tar and weed, as always, and under them this morning something heavy and sweet that he put down to the fish sheds. The Silver Fortune sat at her moorings with nobody on her deck. The warehouse doors stood open.</p><p class="hint">End of Chapter V — The Streets.<br><br>[SPACE to continue]</p>`, startCh6); }
     hudEl.textContent = this.phase==='talk'? '' : `Downhill to the harbor: ${Math.max(0,this.goal-depth)} streets`;
   },
   north(){ if (this.fin) return; this.fin=true; this.phase='done';
@@ -676,8 +677,122 @@ const ch5 = {
 function startCh5(){ mode='ch5'; rainVol=0; if(rainNode) rainNode.gain.value=0; ch5.reset(); }
 if (location.hash==='#ch5') setTimeout(()=>{ hideCard(); startCh5(); },0);
 
+
+// ---------------------------------------------------------------
+// CHAPTER VI — By Weight. The warehouse in the morning, and the road north.
+// ---------------------------------------------------------------
+const ch6 = {
+  reset(){
+    this.t=0; this.pt=0; this.phase='count'; this.who='holker'; this.fin=false; this.flash=0; this.threads=0; this.pull=0;
+    this.p={x:W/2,y:H-36}; this.found=new Set(); this.garrick={x:W/2+40,y:H-60,gone:0}; this.reggie=null; this.road=0;
+    this.crates=[]; const kinds=['coat','old','coat','old','sailor','old','coat','simon','old','sailor','coat','old','old','coat','old'];
+    for(let i=0;i<15;i++) this.crates.push({x:96+(i%5)*64, y:92+Math.floor(i/5)*48, k:kinds[i], open:i%4!==3||kinds[i]!=='old'});
+    say("Garrick throws you down at the doors. The smell is thick and sweet; you were once so used to it you could eat in it. Look. [WASD · E to look into a crate]",8);
+  },
+  text:{ coat:"A port authority coat, two to a crate, laid in among the older dead. Garrick is wearing its twin.",
+    old:"Seven to a box, head to foot. Some dead a long time. The black lifts a finger's breadth and sinks, the way bilge keeps time with a swell.",
+    sailor:"Seamen's jerseys, a pilot's oilskin, bare feet. Hair still wet. Nobody signed for these. Off the rocks, under the dark light.",
+    simon:"Simon. Who never asked you a thing twice. On the lid, in chalk, a lopsided anchor in his own hand. He sat on this crate to eat his supper." },
+  press(k){
+    if (cardOpen){ if (k===' '||k==='enter'||k==='e') hideCard(); return; }
+    if (k!=='e') return;
+    if (this.phase==='count'){
+      const c=this.crates.find(c=>Math.hypot(c.x-this.p.x,c.y-this.p.y)<26);
+      if (c){ this.found.add(c.k); say(this.text[c.k],7); blip(90,.4,'sine',.1);
+        if (this.found.has('simon') && this.found.size>=3 && !this.mani){ this.mani=true;
+          setTimeout(()=>{ this.phase='manifest'; this.pt=0; say("You take the manifest from your coat. The number of crates, and their weight. You never once thought to divide the one by the other.",8); },7000); } }
+    }
+    if (this.phase==='road' && this.pages===0 && Math.hypot(this.p.x-this.wall.x,this.p.y-this.wall.y)<24){ this.pages=1; this.ending(); }
+  },
+  update(dt){
+    this.t+=dt; this.pt+=dt; if (textT>0){ textT-=dt; if(textT<=0) textEl.style.opacity=0; }
+    this.flash=Math.max(0,this.flash-dt*1.2);
+    let mx=0,my=0; if(keys['a']||keys['arrowleft']) mx--; if(keys['d']||keys['arrowright']) mx++;
+    if(keys['w']||keys['arrowup']) my--; if(keys['s']||keys['arrowdown']) my++;
+    const free = this.phase==='count'||this.phase==='flee'||this.phase==='road';
+    if (!free){ mx=my=0; }
+    const l=Math.hypot(mx,my)||1, sp=this.phase==='road'?34:44;
+    this.p.x=Math.max(14,Math.min(W-14,this.p.x+mx/l*sp*dt)); this.p.y=Math.max(14,Math.min(H-14,this.p.y+my/l*sp*dt));
+    const aisle={x:W-40,y:40};
+    if (this.phase==='manifest' && this.pt>9){ this.phase='threads'; this.pt=0;
+      say("Sixty crates. By weight. It comes to about seven men, and enough water to cover them.",7); }
+    if (this.phase==='threads'){ this.threads=Math.min(1,this.pt/8);
+      if (this.pt>8 && this.pt-dt<=8){ groan(.7,3); say("The black leaves them in threads, every thread running the same way. Sixteen rows on the shelves now, stacked to the rafters. Over the thirteenth the lamp is out.",8); }
+      if (this.pt>16 && this.pt-dt<=16) say("Garrick lifts the patch. Under it, something black, wet, and still. “All these years it's been looking at this place.”",7);
+      if (this.pt>23 && this.pt-dt<=23) say("“Bartholomew! On your feet, man. You're relieved.”",5);
+      if (this.pt>23){ const g2=this.garrick; g2.x+=(aisle.x-g2.x)*dt*.4; g2.y+=(aisle.y-g2.y)*dt*.4; if(Math.hypot(aisle.x-g2.x,aisle.y-g2.y)<10) g2.gone=Math.min(1,g2.gone+dt); }
+      if (this.pt>31 && this.pt-dt<=31){ say("“And a good evening to you, Edmund. What was your trouble, again?”  It is Garrick's voice, and it is drunk. [RUN for the door]",99); this.phase='flee'; this.pt=0; }
+    }
+    if (this.phase==='flee'){ // the dark explains itself; you do what you always did
+      const dx=aisle.x-this.p.x, dy=aisle.y-this.p.y, d=Math.hypot(dx,dy)||1; this.p.x+=dx/d*12*dt; this.p.y+=dy/d*12*dt;
+      if (this.p.y>H-24 && this.p.x<W/2+40 && this.p.x>W/2-40){ this.phase='reggie'; this.pt=0; this.who='reggie'; this.reggie={x:W/2,y:H-10};
+        say("Reggie, crossing the mud with his best grin. “Captain! Now, about my services—”  “Stay where you are.”",6); }
+    }
+    if (this.phase==='reggie'){ const r=this.reggie;
+      if (this.pt>6 && this.pt-dt<=6) say("Down in the dark there's a card game going: a mug banged on a board, six men calling one another liars. Somebody says your name, as if they've kept you a seat. [try to stop]",99);
+      if (this.pt>6){ // he walks in; you may hold S, it does little
+        const back=(keys['s']||keys['arrowdown'])?10:0, dx=aisle.x-r.x, dy=aisle.y-r.y, d=Math.hypot(dx,dy)||1;
+        r.x+=dx/d*(24-back)*dt; r.y+=dy/d*(24-back)*dt;
+        if (this.pt>8 && Math.random()<dt*1.5) blip(300+Math.random()*200,.05,'square',.04);
+        if (d<34 && !this.shot){ this.shot=true; this.flash=1; blip(55,.9,'sawtooth',.35); blip(900,.1,'square',.2); textEl.style.opacity=0;
+          setTimeout(()=>say("A crate beside his head comes apart. The sound arrives after, flat and enormous. The wanting is gone, cleanly as a parted line.",7),700);
+          setTimeout(()=>say("Up on the north road, a small gray figure lowers something long from its shoulder.",6),7700);
+          setTimeout(()=>say("In the crate with the hat: six men, head to foot. A space left at the near end, about as long as Reggie. One stocking, neatly folded.",8),13700);
+          setTimeout(()=>{ say("“Your pay.” Seven men's wages. “There's a road north. Take it and stay on it. Find some trade nowhere near salt water.” [walk north]",99); this.phase='road'; this.pt=0; this.p={x:W/2,y:H-16}; this.wall={x:W/2+70,y:60}; this.pages=0; },21700);
+        }
+        if (this.shot){ r.x+=(W/2-r.x)*dt*.8; r.y+=(H-30-r.y)*dt*.8; }
+      }
+    }
+    if (this.phase==='road'){ this.road=Math.min(1,this.road+dt*.5);
+      if (this.pt>8 && this.pt-dt<=8) say("Under the wall where the north road tops the hill: a rifle, and a sheaf of yellowed pages. [E]",8);
+      if (this.p.y<20 && !this.fin) this.ending(); }
+    hudEl.textContent = this.phase==='count' ? `Crates looked into: ${this.found.size} kinds` : '';
+  },
+  ending(){ if (this.fin) return; this.fin=true; textEl.style.opacity=0;
+    showCard(`<h1>BY WEIGHT</h1><p>I began these pages in the belief that a place is the history of what has occurred there, and that the worst of what occurs is what makes it sacred. I had not considered what becomes of a place where the worst was meant to occur, and did not. It must be the smallest kind of place there is.</p>
+    <p>If these words are ever read, then he has carried them over the hill, and somewhere inland there is a place about the size of a man where nothing terrible has happened. I should like it to stay so. As for me, I am going down to the water. I find, to my own surprise, that I am choosing to.</p>
+    <p class="hint">The End.<br><br>[SPACE to begin again]</p>`, ()=>location.reload()); },
+  draw(){
+    if (this.phase==='road'){ // the north road at morning
+      const gr=g.createLinearGradient(0,0,0,H); gr.addColorStop(0,'#8a9bb0'); gr.addColorStop(1,'#4a5a48'); g.fillStyle=gr; g.fillRect(0,0,W,H);
+      g.fillStyle='#6a5a40'; g.beginPath(); g.moveTo(W/2-50,H); g.lineTo(W/2-12,0); g.lineTo(W/2+12,0); g.lineTo(W/2+50,H); g.fill();
+      g.fillStyle='#5a5a5a'; g.fillRect(W/2+40,50,90,14);
+      if (!this.pages){ g.fillStyle='#d8cdb0'; g.fillRect(this.wall.x-6,this.wall.y+12,10,7); g.fillStyle='#222'; g.fillRect(this.wall.x+6,this.wall.y+16,26,2); }
+      g.fillStyle='#6a4a30'; g.fillRect(this.p.x-4,this.p.y-4,8,8); g.fillStyle='#d8b890'; g.fillRect(this.p.x-3,this.p.y-9,6,5);
+      g.fillStyle=`rgba(0,0,0,${1-this.road})`; g.fillRect(0,0,W,H); return; }
+    g.fillStyle='#16130f'; g.fillRect(0,0,W,H);
+    // shelving: three rows at first, sixteen once the tide comes back in
+    const rows = this.threads>.9 ? 16 : 3;
+    for(let i=0;i<rows;i++){ g.fillStyle='#2e2418'; g.fillRect(14+i*28,8,10,58); }
+    // the dark aisle
+    const v=g.createRadialGradient(W-40,40,4,W-40,40,70); v.addColorStop(0,'#000'); v.addColorStop(1,'rgba(0,0,0,0)'); g.fillStyle=v; g.fillRect(W-120,0,120,120);
+    for (const c of this.crates){
+      g.fillStyle='#4a3826'; g.fillRect(c.x-22,c.y-14,44,28); g.fillStyle='#050505'; g.fillRect(c.x-19,c.y-11,38,22);
+      const bob=Math.sin(this.t*1.3)*1.2;
+      g.fillStyle='rgba(120,110,95,.35)'; for(let k=0;k<3;k++) g.fillRect(c.x-16+k*12,c.y-8+bob,9,16);
+      if (c.k==='coat'){ g.fillStyle='#2a3a52'; g.fillRect(c.x-4,c.y-6+bob,9,12); }
+      if (c.k==='simon'){ g.strokeStyle='#ddd'; g.beginPath(); g.moveTo(c.x+14,c.y+8); g.lineTo(c.x+14,c.y+2); g.moveTo(c.x+11,c.y+4); g.lineTo(c.x+17,c.y+5); g.stroke(); }
+      if (this.found.has(c.k)){ g.fillStyle='rgba(255,220,160,.05)'; g.fillRect(c.x-22,c.y-14,44,28); }
+      if (this.threads>0){ g.strokeStyle=`rgba(0,0,0,${this.threads})`; g.beginPath(); g.moveTo(c.x,c.y); g.quadraticCurveTo((c.x+W-40)/2,c.y-20,W-40,40); g.stroke(); }
+    }
+    // Garrick
+    const G=this.garrick; if (G.gone<1){ g.globalAlpha=1-G.gone; g.fillStyle='#2a3a52'; g.fillRect(G.x-4,G.y-4,8,10); g.fillStyle='#c4a88a'; g.fillRect(G.x-3,G.y-9,6,5); g.fillStyle='#000'; g.fillRect(G.x-3,G.y-8,2,2); g.strokeStyle='#bbb'; g.beginPath(); g.moveTo(G.x+5,G.y); g.lineTo(G.x+13,G.y+6); g.stroke(); g.globalAlpha=1; }
+    // Holker
+    if (this.who==='holker'||this.phase==='reggie'){ const P=this.phase==='reggie'?{x:W/2-20,y:H-20}:this.p; g.fillStyle='#2c3640'; g.fillRect(P.x-4,P.y-4,8,9); g.fillStyle='#b89a7a'; g.fillRect(P.x-3,P.y-9,6,5); }
+    if (this.reggie){ const r=this.reggie; g.fillStyle='#6a4a30'; g.fillRect(r.x-4,r.y-4,8,8); g.fillStyle='#d8b890'; g.fillRect(r.x-3,r.y-9,6,5); }
+    // doors and daylight
+    g.fillStyle='rgba(200,200,180,.15)'; g.fillRect(W/2-40,H-8,80,8);
+    if (this.phase==='manifest'){ g.fillStyle='#d8cdb0'; g.fillRect(W/2-90,H/2-40,180,80); g.fillStyle='#3a3020'; g.font='10px Georgia';
+      g.fillText('MANIFEST — SILVER FORTUNE',W/2-78,H/2-22); g.fillText('Crates: 60',W/2-78,H/2-4); g.fillText('Gross: 25,200 lb',W/2-78,H/2+10);
+      if (this.pt>3){ g.fillText('25,200 ÷ 60 = 420 lb a crate',W/2-78,H/2+26); } if (this.pt>6){ g.fillStyle='#7a2020'; g.fillText('≈ seven men, and water',W/2-78,H/2+38); } }
+    if (this.flash>0){ g.fillStyle=`rgba(255,240,210,${this.flash*.5})`; g.fillRect(0,0,W,H); }
+  }
+};
+function startCh6(){ mode='ch6'; rainVol=0; ch6.reset(); }
+if (location.hash==='#ch6') setTimeout(()=>{ hideCard(); startCh6(); },0);
+
 let last = 0;
-function loop(t){ const dt=Math.min(.05,(t-last)/1000||0); last=t; if(mode!=='ch1'){ const C={ch2,ch3,ch4,ch5}[mode]; if(!cardOpen) C.update(dt); C.draw(); } else { if(!cardOpen) update(dt); draw(t); } requestAnimationFrame(loop); }
+function loop(t){ const dt=Math.min(.05,(t-last)/1000||0); last=t; if(mode!=='ch1'){ const C={ch2,ch3,ch4,ch5,ch6}[mode]; if(!cardOpen) C.update(dt); C.draw(); } else { if(!cardOpen) update(dt); draw(t); } requestAnimationFrame(loop); }
 for (let i=0;i<4;i++) rats.push({x:(10+i*14)*T,y:(MH-5)*T,vx:0,vy:0,t:0});
 showCard(`<h1>BY WEIGHT</h1><p>Bartholomew put his shoulder to the warehouse doors, got himself through, and let them slam behind him. It was pissing down outside.</p>
 <p class="hint">Chapter I — The Tally<br><br>WASD / arrows · E act · R draw · SPACE loose<br><br>[SPACE to begin]</p>`, startChapter);
