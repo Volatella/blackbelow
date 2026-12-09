@@ -797,6 +797,8 @@ let stepT=0;
 function steps(dt){ if (cardOpen || !['ch1','ch5','ch6'].includes(mode)) return;
   const moving=['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].some(k=>keys[k]); if(!moving){ stepT=0; return; }
   stepT-=dt; if (stepT<=0){ stepT = keys['shift']? .24 : .42; blip(mode==='ch5'?120+Math.random()*30:65+Math.random()*20, .05, 'triangle', .07); } }
+// leaving the window lets go of every key, so nobody keeps walking into the dark unattended
+addEventListener('blur', ()=>{ for (const k in keys) keys[k]=false; });
 // every chapter rises out of black
 let fadeMode=null, fadeA=1;
 function fadeIn(dt){ if (mode!==fadeMode){ fadeMode=mode; fadeA=1; } if (fadeA<=0) return; fadeA=Math.max(0,fadeA-dt*.6); g.fillStyle=`rgba(0,0,0,${fadeA})`; g.fillRect(0,0,W,H); }
