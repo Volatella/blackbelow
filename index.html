@@ -112,6 +112,7 @@ function startChapter(){
 function onPress(k){
   audio();
   if (cardOpen){ if (k===' '||k==='enter'||k==='e') hideCard(); return; }
+  if (mode==='ch3'){ ch3.press(k); return; }
   if (k==='e') act();
   if (k===' ') fire();
   if (k==='r') reload();
@@ -346,7 +347,7 @@ const ch2 = {
       }
     }
     if (!this.done && this.dist >= this.goal){ this.done = true;
-      showCard(`<h1>· · ·</h1><p>When I was a boy my parents would take me down to the shore on fine days, and they never tired of remarking how the water shimmered. They never stayed for sunset.</p><p class="hint">End of Chapter II — The Silver Fortune.<br>Chapter III, <em>The Sinking Horse</em>, is under construction.<br><br>[SPACE to begin again]</p>`, ()=>location.reload()); }
+      showCard(`<h1>· · ·</h1><p>When I was a boy my parents would take me down to the shore on fine days, and they never tired of remarking how the water shimmered. They never stayed for sunset.</p><p class="hint">End of Chapter II — The Silver Fortune.<br><br>[SPACE to continue]</p>`, startCh3); }
     hudEl.textContent = `Hull: ${'■'.repeat(Math.max(0,this.hull))}${'□'.repeat(3-Math.max(0,this.hull))}   ·   Chestmont: ${Math.max(0,Math.round((this.goal-this.dist)/10))} cables   ·   A/D to steer`;
   },
   draw(){
@@ -386,8 +387,110 @@ function startCh2(){ mode='ch2'; ch2.reset(); rainVol=.25; if(rainNode) rainNode
   say("Edmund Holker at the prow of the Silver Fortune, rain in his face. The rocks off Chestmont come up out of the dark one at a time.",6); }
 if (location.hash==='#ch2') setTimeout(()=>{ hideCard(); startCh2(); },0);
 
+
+// ---------------------------------------------------------------
+// CHAPTER III — The Sinking Horse. Captain Garrick, acting head of the
+// port authority, one eye and Jim's ale between him and the world.
+// ---------------------------------------------------------------
+const ch3 = {
+  script: [
+    ["jim","Jim pours another. The ale is watered. You are sure of it."],
+    ["you","It had been a satisfactory Tuesday until Edmund Holker came through the door."],
+    ["holk","“Why have your men abandoned their posts?”"],
+    ["you","“And a good evening to you, Edmund. Our esteemed smuggler.”"],
+    ["holk","“The light is out on the point, the harbor is dark, the warehouse is standing open.”"],
+    ["you","The warehouse. Bartholomew's post. Not a thought you care to follow far. [F to drink]"],
+    ["jim","“They've not been through here. Nor has Withers, this fortnight.”"],
+    ["holk","“You appear to be all that's left of the port authority, so you can sign it.”"],
+    ["you","Sixty crates, by weight. “Any fruits, vegetables, or animals?”"],
+    ["holk","“Probably not.”"],
+    ["you","“Anything that can kill a man faster than a typical bolt?”"],
+    ["holk","“Not that I'm aware.”"],
+  ],
+  reset(){ this.i=0; this.t=0; this.drink=0; this.phase='talk'; this.q={x:W/2-40,y:200,vx:0,vy:0}; this.ink=0; this.sway=0; this.end=0; this.stool=1; this.say(); },
+  say(){ const [who,l]=this.script[this.i]; say(l, 99); blip(who==='holk'?140:who==='jim'?220:180,.08,'triangle',.06); },
+  press(k){
+    if (cardOpen){ if (k===' '||k==='enter'||k==='e') hideCard(); return; }
+    if (k==='f'){ this.drink=Math.min(1,this.drink+.25); blip(90,.3,'sine',.12); say(["The ale goes down. The room goes soft.","Another. You can manage to see no more than is in front of you.","That's the arrangement: the patch, and Jim's ale."][Math.floor(Math.random()*3)],3); return; }
+    if (this.phase==='talk' && (k===' '||k==='e'||k==='enter')){
+      this.i++; if (this.i<this.script.length) this.say();
+      else { this.phase='sign'; this.t=0; say("Put your name to it. Keep the quill on the line. [WASD to steady the hand — F to drink]",99); }
+    }
+  },
+  update(dt){
+    this.t+=dt; this.sway+=dt;
+    if (textT>0){ textT-=dt; if(textT<=0) textEl.style.opacity=0; }
+    this.drink=Math.max(0,this.drink-dt*.015);
+    if (this.phase==='sign'){
+      // the drunker, the steadier the hand; the less of the page you can see
+      const wob = 90*(1-this.drink*.8);
+      this.q.vx += (Math.sin(this.sway*1.7)*wob + (Math.random()-.5)*wob*2)*dt;
+      this.q.vy += (Math.cos(this.sway*1.3)*wob + (Math.random()-.5)*wob*2)*dt;
+      if(keys['a']||keys['arrowleft']) this.q.vx-=160*dt;
+      if(keys['d']||keys['arrowright']) this.q.vx+=160*dt;
+      if(keys['w']||keys['arrowup']) this.q.vy-=160*dt; if(keys['s']||keys['arrowdown']) this.q.vy+=160*dt;
+      this.q.vx*=1-dt*2; this.q.vy*=1-dt*2;
+      this.q.x+=this.q.vx*dt; this.q.y+=this.q.vy*dt;
+      this.q.x=Math.max(120,Math.min(360,this.q.x)); this.q.y=Math.max(150,Math.min(260,this.q.y));
+      const on = Math.abs(this.q.y-218)<7 && this.q.x>170 && this.q.x<330;
+      if (on){ this.ink+=dt/4; if(Math.random()<dt*10) blip(1800+Math.random()*400,.02,'square',.02); }
+      if (this.ink>=1){ this.phase='after'; this.t=0; say("What you produce does not look much like a name. Holker has the sheet away before the ink is dry. “A pleasure doing business.”",6); }
+    }
+    if (this.phase==='after'){
+      if (this.t>6 && this.t-dt<=6) say("The helmsman has gone. So has the lady. You hear her laughing far down the street. Robbed, under the nose of the port authority.",6);
+      this.stool=Math.max(0,this.stool-(this.t>6?dt*.3:0));
+      if (this.t>12){ this.end=Math.min(1,this.end+dt*.6); }
+      if (this.t>12 && this.t-dt<=12){ say("You rise to do something about it. The floor of the Sinking Horse comes up to meet you, as it does most Tuesdays.",6); groan(.3,1.5); }
+      if (this.t>16 && !this.fin){ this.fin=true; textEl.style.opacity=0;
+        showCard(`<h1>· · ·</h1><p>Every creature that is born fears the dark, and with reason. But the black a man ought to fear is not kept in cellars. When the war ended we were told to set the black down and walk back into the daylight, as if peace were a morning.</p><p class="hint">End of Chapter III — The Sinking Horse.<br>Chapter IV, <em>The Light</em>, is under construction.<br><br>[SPACE to begin again]</p>`, ()=>location.reload()); }
+    }
+    hudEl.textContent = this.phase==='sign' ? `Signature: ${Math.round(this.ink*100)}%   ·   Ale: ${'▮'.repeat(Math.round(this.drink*4))}` : (this.phase==='talk'?'SPACE to go on · F to drink':'');
+  },
+  draw(){
+    const sw = Math.sin(this.sway*.9)*(4+this.drink*6), rot = Math.sin(this.sway*.6)*.02*(1+this.drink*2);
+    g.save(); g.fillStyle='#120d09'; g.fillRect(0,0,W,H);
+    g.translate(W/2,H/2); g.rotate(rot); g.translate(-W/2+sw,-H/2+(this.end*60));
+    // back wall, shelves of bottles, stools on tables
+    g.fillStyle='#2a1c12'; g.fillRect(-20,0,W+40,140);
+    for(let i=0;i<14;i++){ g.fillStyle=['#3c5a3a','#5a3a2a','#6a5a3a'][i%3]; g.fillRect(40+i*28,60,6,16); g.fillRect(52+i*28,100,5,14); }
+    g.fillStyle='#3a2a1c'; g.fillRect(30,78,420,3); g.fillRect(30,116,420,3);
+    // Jim
+    g.fillStyle='#6a5040'; g.fillRect(300,96,22,40); g.fillStyle='#c4a88a'; g.fillRect(304,80,14,16);
+    // the bar
+    g.fillStyle='#4a3020'; g.fillRect(-20,140,W+40,30); g.fillStyle='#5e3e28'; g.fillRect(-20,140,W+40,4);
+    // mug
+    g.fillStyle='#8a7a5a'; g.fillRect(90,124,14,16); g.fillStyle='#d8c890'; g.fillRect(91,125,12,3);
+    // the lady on the next stool
+    if (this.stool>0){ g.globalAlpha=this.stool; g.fillStyle='#7a3a4a'; g.fillRect(40,100,20,40); g.fillStyle='#d0b090'; g.fillRect(43,86,14,14); g.globalAlpha=1; }
+    // Holker, dripping
+    if (this.i>=1 || this.phase!=='talk'){ g.fillStyle='#2c3640'; g.fillRect(380,90,26,50); g.fillStyle='#b89a7a'; g.fillRect(385,72,16,18); g.fillStyle='#1a1a1a'; g.fillRect(382,68,22,6);
+      g.fillStyle='rgba(150,180,210,.5)'; for(let k=0;k<3;k++) g.fillRect(384+k*8,140+((this.t*30+k*13)%20),1,3); }
+    // the manifest
+    if (this.phase!=='talk' || this.i>=8){
+      g.fillStyle='#d8cdb0'; g.fillRect(150,150,200,120); g.fillStyle='#6a5e48'; g.font='9px Georgia';
+      g.fillText('MANIFEST — SILVER FORTUNE',180,166); g.fillText('Sixty (60) crates. By weight.',172,182);
+      g.fillText('Signed, for the Chestmont authority:',172,200);
+      g.strokeStyle='#6a5e48'; g.beginPath(); g.moveTo(170,218); g.lineTo(330,218); g.stroke();
+      g.font='8px Georgia'; g.fillText('B. — gunner (warehouse)',172,236); // the name above his
+      if (this.ink>0){ g.strokeStyle='#1a1410'; g.lineWidth=1.5; g.beginPath();
+        for(let x=0;x<this.ink*150;x+=2) g.lineTo(175+x, 214+Math.sin(x*.4)*4+Math.sin(x*.13)*3); g.stroke(); g.lineWidth=1; }
+      if (this.phase==='sign'){ g.strokeStyle='#e8e0c8'; g.beginPath(); g.moveTo(this.q.x,this.q.y); g.lineTo(this.q.x+10,this.q.y-18); g.stroke(); g.fillStyle='#000'; g.fillRect(this.q.x-1,this.q.y-1,2,2); }
+    }
+    g.restore();
+    // lamp glow
+    const gr=g.createRadialGradient(W*.55,H*.4,10,W*.55,H*.4,260); gr.addColorStop(0,'rgba(255,170,80,.12)'); gr.addColorStop(1,'rgba(0,0,0,.55)'); g.fillStyle=gr; g.fillRect(0,0,W,H);
+    // the patch: the left of the world is not there; drink narrows the rest
+    g.fillStyle='#000'; g.fillRect(0,0,W*.18,H);
+    const lg=g.createLinearGradient(W*.18,0,W*.38,0); lg.addColorStop(0,'#000'); lg.addColorStop(1,'rgba(0,0,0,0)'); g.fillStyle=lg; g.fillRect(W*.18,0,W*.2,H);
+    if (this.drink>0){ const v=g.createRadialGradient(W*.6,H*.6,40,W*.6,H*.6,300-this.drink*190); v.addColorStop(0,'rgba(0,0,0,0)'); v.addColorStop(1,'rgba(0,0,0,.95)'); g.fillStyle=v; g.fillRect(0,0,W,H); }
+    if (this.end>0){ g.fillStyle=`rgba(0,0,0,${this.end})`; g.fillRect(0,0,W,H); }
+  }
+};
+function startCh3(){ mode='ch3'; rainVol=.05; ch3.reset(); }
+if (location.hash==='#ch3') setTimeout(()=>{ hideCard(); startCh3(); },0);
+
 let last = 0;
-function loop(t){ const dt=Math.min(.05,(t-last)/1000||0); last=t; if(mode==='ch2'){ if(!cardOpen) ch2.update(dt); ch2.draw(); } else { if(!cardOpen) update(dt); draw(t); } requestAnimationFrame(loop); }
+function loop(t){ const dt=Math.min(.05,(t-last)/1000||0); last=t; if(mode==='ch2'||mode==='ch3'){ const C=mode==='ch2'?ch2:ch3; if(!cardOpen) C.update(dt); C.draw(); } else { if(!cardOpen) update(dt); draw(t); } requestAnimationFrame(loop); }
 for (let i=0;i<4;i++) rats.push({x:(10+i*14)*T,y:(MH-5)*T,vx:0,vy:0,t:0});
 showCard(`<h1>BY WEIGHT</h1><p>Bartholomew put his shoulder to the warehouse doors, got himself through, and let them slam behind him. It was pissing down outside.</p>
 <p class="hint">Chapter I — The Tally<br><br>WASD / arrows · E act · R draw · SPACE loose<br><br>[SPACE to begin]</p>`, startChapter);
